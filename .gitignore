@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+prefilter/__pycache__/
+*.pyc
+
+clips/
+output_v2/
+sorted/
+debug_frames/
+logs/
+
+*.pt
+*.pth
+*.ckpt
+
+.DS_Store
+Thumbs.db

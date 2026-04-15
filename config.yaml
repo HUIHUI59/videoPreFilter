@@ -1,0 +1,113 @@
+# 项目输入输出路径
+paths:
+  # 待处理视频片段的根目录。目录结构默认是 clips_root/<movie_name>/*.mp4
+  clips_root: "C:/AI/videoPreFilter/clips"
+  # 输出目录。会在这里生成 manifests、debug_frames、sorted 等子目录
+  output_root: "C:/AI/videoPreFilter/output_v2"
+
+runtime:
+  # 本机并发处理的 clip 任务数。注意这主要影响视频读取/质量评估等 CPU 阶段
+  workers: 2
+  # 每个 clip 抽取多少帧用于评估与分类。值越大越准，但 CPU/GPU 开销越高
+  sample_count: 3
+  # 是否把抽样帧保存到 output_root/debug_frames，便于人工回看
+  save_debug_frames: false
+  # 是否把片段按分类结果复制到 output_root/sorted/<label> 下
+  copy_sorted_files: false
+  # 是否启用 YOLO 人体检测
+  enable_yolo: true
+  # 是否启用 CLIP 场景打分。建议先把质量过滤和 YOLO 跑稳定后再打开
+  enable_clip: false
+  # YOLO 模型权重路径
+  yolo_model: "yolov8n.pt"
+  # CLIP 模型名称或本地路径
+  clip_model: "openai/clip-vit-base-patch32"
+  # YOLO 设备。可填 auto / cpu / cuda / cuda:0 / cuda:1
+  yolo_device: "auto"
+  # CLIP 设备。可填 auto / cpu / cuda / cuda:0 / cuda:1
+  clip_device: "auto"
+  # YOLO 推理 batch 大小。想提高 GPU 利用率时，这个参数通常比 workers 更关键
+  yolo_batch_size: 16
+  # CLIP 推理 batch 大小。只有 enable_clip=true 时才生效
+  clip_batch_size: 16
+  # YOLO 在 CUDA 上是否启用半精度。通常 NVIDIA 显卡建议 true
+  yolo_half: true
+  # CLIP 在 CUDA 上是否启用半精度。部分模型/环境下可提升速度，先默认 false 更稳
+  clip_half: false
+  # YOLO 输入尺寸。越大越准但越慢，也更吃显存
+  yolo_imgsz: 640
+  # 启动时是否打印本次实际使用的设备、batch、half 等运行信息
+  log_runtime_info: true
+  # 每累计多少条结果刷盘一次到 all_results.jsonl
+  write_flush_interval: 50
+  # 是否跳过已经写入 all_results.jsonl 的 clip，便于断点续跑
+  skip_processed: true
+
+thresholds:
+  # 最短时长，小于该值直接判为 too_short
+  min_duration_sec: 0.6
+  # 模糊阈值，基于 Laplacian variance。越高越严格
+  blur_threshold: 35.0
+  # 过暗阈值，灰度均值低于该值会记为 too_dark
+  dark_threshold: 15.0
+  # 过亮阈值，灰度均值高于该值会记为 too_bright
+  bright_threshold: 240.0
+  # 对比度阈值，灰度标准差低于该值会记为 low_contrast
+  contrast_threshold: 12.0
+  # 黑屏比例阈值，黑像素占比高于该值会记为 too_black
+  black_ratio_threshold: 0.85
+  # 判定“有人相关”时，平均人体面积占画面的最小比例
+  min_person_area_ratio: 0.03
+  # 判定“有人相关”时，单帧最大人体面积占画面的显著比例
+  person_major_area_ratio: 0.05
+  # 动作阈值。motion_score 高于该值判为 person_action，否则 person_static
+  action_motion_threshold: 0.08
+  # 除 too_short/read_failed 之外，累计达到多少个质量惩罚项才拒绝
+  reject_min_reasons: 2
+  # 低于该灰度值的像素会被当成“黑像素”参与 black_ratio 统计
+  black_frame_pixel_threshold: 16
+
+scene_labels:
+  # enable_clip=true 时用于场景打分的文本提示词
+  text_prompts:
+    - "a landscape shot"
+    - "a cityscape shot"
+    - "a nature scene"
+    - "an empty indoor scene"
+    - "a close-up of a person"
+    - "people talking"
+    - "a person in motion"
+
+distributed:
+  # 运行角色。standalone=单机本地跑，controller=主控分发，worker=远端执行节点
+  role: "standalone"
+  # worker 服务在局域网中对外展示的名字
+  worker_name: "worker-4090"
+  # worker 服务监听地址。WSL 一般填 0.0.0.0 方便局域网访问
+  worker_host: "0.0.0.0"
+  # worker 服务监听端口
+  worker_port: 8765
+  # 单个 worker 服务允许同时处理的请求数。建议先从 1 开始
+  worker_max_concurrency: 1
+  # controller 遇到远端失败后，重试前等待的秒数
+  controller_poll_interval_sec: 2.0
+  # controller 每处理多少个 clip 刷新一次进度文件
+  progress_flush_interval: 10
+  # controller 所在机器是否也参与实际处理。白天想让 4090 只盯进度时可设为 false
+  local_worker_enabled: true
+  # controller 本机批量处理时，每批取多少个 clip
+  local_batch_size: 8
+  # 远端 worker 列表。controller 模式下会向这些节点分发任务
+  remote_workers:
+    - name: "worker-a6000"
+      base_url: "http://192.168.1.20:8765"
+      enabled: false
+      concurrency: 1
+      batch_size: 8
+      timeout_sec: 300
+    - name: "worker-a8000"
+      base_url: "http://192.168.1.21:8765"
+      enabled: false
+      concurrency: 1
+      batch_size: 8
+      timeout_sec: 300
